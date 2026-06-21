@@ -1,0 +1,23 @@
+echo "# Local files
+.DS_Store
+Thumbs.db
+*.swp
+.env
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Node
+node_modules/
+package-lock.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# AWS
+.aws/
+" > .gitignore

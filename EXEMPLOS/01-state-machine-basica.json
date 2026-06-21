@@ -1,0 +1,33 @@
+{
+  "Comment": "Exemplo 1: State Machine Básica - Demonstra estrutura fundamental com Pass States",
+  "StartAt": "RecepcionarInput",
+  "TimeoutSeconds": 300,
+  "States": {
+    "RecepcionarInput": {
+      "Type": "Pass",
+      "Comment": "Recebe dados de entrada e prepara para processamento",
+      "ResultPath": "$.dadosRecebidos",
+      "Next": "ValidarDados"
+    },
+    "ValidarDados": {
+      "Type": "Pass",
+      "Comment": "Simula validação de dados (sem lógica complexa)",
+      "Result": {
+        "valido": true,
+        "timestamp": "2026-06-21T00:00:00Z"
+      },
+      "ResultPath": "$.validacao",
+      "Next": "ProcessarDados"
+    },
+    "ProcessarDados": {
+      "Type": "Pass",
+      "Comment": "Simula processamento de dados",
+      "Result": "Dados processados com sucesso",
+      "ResultPath": "$.processamento",
+      "Next": "Sucesso"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    }
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "Comment": "Exemplo 4: Processamento em Paralelo e Map - Fan-out e Fan-in",
+  "StartAt": "PrepararDados",
+  "TimeoutSeconds": 600,
+  "States": {
+    "PrepararDados": {
+      "Type": "Pass",
+      "Comment": "Prepara estrutura de dados para processamento paralelo",
+      "Next": "ProcessarEmParalelo"
+    },
+    "ProcessarEmParalelo": {
+      "Type": "Parallel",
+      "Comment": "Executa múltiplas tasks em paralelo",
+      "Branches": [
+        {
+          "StartAt": "ProcessarDados",
+          "States": {
+            "ProcessarDados": {
+              "Type": "Task",
+              "Comment": "Branch 1: Processa dados",
+              "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ProcessarDados",
+              "ResultPath": "$.processamento",
+              "Next": "TransformarDados"
+            },
+            "TransformarDados": {
+              "Type": "Pass",
+              "Comment": "Transforma resultado do processamento",
+              "ResultPath": "$.transformacao",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "AnalisarDados",
+          "States": {
+            "AnalisarDados": {
+              "Type": "Task",
+              "Comment": "Branch 2: Analisa dados",
+              "Resource": "arn:aws:lambda:us-east-1:123456789012:function:AnalisarDados",
+              "ResultPath": "$.analise",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "ValidarDados",
+          "States": {
+            "ValidarDados": {
+              "Type": "Task",
+              "Comment": "Branch 3: Valida dados",
+              "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ValidarDados",
+              "ResultPath": "$.validacao",
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultPath": "$.resultadosParalelos",
+      "Next": "AgregarResultados"
+    },
+    "AgregarResultados": {
+      "Type": "Pass",
+      "Comment": "Agrega resultados dos branches paralelos",
+      "Next": "ProcessarLista"
+    },
+    "ProcessarLista": {
+      "Type": "Map",
+      "Comment": "Processa lista de itens usando Map state",
+      "ItemsPath": "$.itens",
+      "MaxConcurrency": 5,
+      "Iterator": {
+        "StartAt": "ProcessarItem",
+        "States": {
+          "ProcessarItem": {
+            "Type": "Task",
+            "Comment": "Processa um único item da lista",
+            "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ProcessarItem",
+            "Retry": [
+              {
+                "ErrorEquals": ["States.TaskFailed"],
+                "IntervalSeconds": 1,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": ["States.ALL"],
+                "ResultPath": "$.erro",
+                "Next": "LogarErroItem"
+              }
+            ],
+            "End": true
+          },
+          "LogarErroItem": {
+            "Type": "Pass",
+            "Comment": "Registra erro do item",
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.itensProcessados",
+      "Next": "Sucesso"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "Comment": "Exemplo 2: Integração com Lambda - Invocar função e processar resultado",
+  "StartAt": "PrepararParamLambda",
+  "TimeoutSeconds": 60,
+  "States": {
+    "PrepararParamLambda": {
+      "Type": "Pass",
+      "Comment": "Prepara parâmetros que serão passados à Lambda",
+      "Parameters": {
+        "nome.$": "$.nome",
+        "idade.$": "$.idade",
+        "email.$": "$.email"
+      },
+      "ResultPath": "$.parametrosLambda",
+      "Next": "InvocarValidacao"
+    },
+    "InvocarValidacao": {
+      "Type": "Task",
+      "Comment": "Invoca Lambda para validar dados do usuário",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ValidarDados",
+      "InputPath": "$.parametrosLambda",
+      "ResultPath": "$.resultadoValidacao",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["ValidationError"],
+          "ResultPath": "$.erro",
+          "Next": "TratarErroValidacao"
+        }
+      ],
+      "Next": "VerificaResultadoValidacao"
+    },
+    "VerificaResultadoValidacao": {
+      "Type": "Choice",
+      "Comment": "Verifica se validação passou",
+      "Choices": [
+        {
+          "Variable": "$.resultadoValidacao.valido",
+          "BooleanEquals": true,
+          "Next": "DadosValidos"
+        }
+      ],
+      "Default": "DadosInvalidos"
+    },
+    "DadosValidos": {
+      "Type": "Pass",
+      "Comment": "Dados foram validados com sucesso",
+      "Result": "Validação concluída com sucesso",
+      "ResultPath": "$.mensagem",
+      "Next": "InvocarProcessamento"
+    },
+    "InvocarProcessamento": {
+      "Type": "Task",
+      "Comment": "Invoca Lambda para processar dados validados",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ProcessarDados",
+      "InputPath": "$",
+      "ResultPath": "$.resultadoProcessamento",
+      "Next": "Sucesso"
+    },
+    "DadosInvalidos": {
+      "Type": "Fail",
+      "Error": "ValidacaoFalhou",
+      "Cause": "Os dados fornecidos não passaram na validação"
+    },
+    "TratarErroValidacao": {
+      "Type": "Pass",
+      "Comment": "Trata erro de validação",
+      "Next": "Falha"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    },
+    "Falha": {
+      "Type": "Fail",
+      "Error": "ProcessamentoFalhou",
+      "Cause": "Verifique CloudWatch Logs para mais detalhes"
+    }
+  }
+}

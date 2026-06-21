@@ -1,0 +1,225 @@
+{
+  "Comment": "Exemplo 6: Workflow Completo - Processamento de Pedido de E-commerce",
+  "StartAt": "ReceberPedido",
+  "TimeoutSeconds": 3600,
+  "States": {
+    "ReceberPedido": {
+      "Type": "Pass",
+      "Comment": "Recebe pedido com todos os detalhes",
+      "Next": "ValidarDadosPedido"
+    },
+    "ValidarDadosPedido": {
+      "Type": "Task",
+      "Comment": "Valida dados básicos do pedido",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ValidarPedido",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["DadosInvalidos"],
+          "ResultPath": "$.erroValidacao",
+          "Next": "RejeicaoPedido"
+        }
+      ],
+      "ResultPath": "$.validacao",
+      "Next": "VerificarEstoque"
+    },
+    "VerificarEstoque": {
+      "Type": "Task",
+      "Comment": "Verifica disponibilidade em estoque via DynamoDB",
+      "Resource": "arn:aws:dynamodb:us-east-1:123456789012:table/Estoque",
+      "Parameters": {
+        "Key": {
+          "sku.$": "$.pedido.sku"
+        }
+      },
+      "ResultPath": "$.estoque",
+      "Catch": [
+        {
+          "ErrorEquals": ["EstoqueIndisponivel"],
+          "ResultPath": "$.erroEstoque",
+          "Next": "OfertarAlternativas"
+        }
+      ],
+      "Next": "ProcessarPagamento"
+    },
+    "ProcessarPagamento": {
+      "Type": "Task",
+      "Comment": "Processa pagamento via gateway externo",
+      "Resource": "arn:aws:states:us-east-1:123456789012:stateMachine:ProcessarPagamento",
+      "Retry": [
+        {
+          "ErrorEquals": ["TimeoutError"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["PagamentoRecusado"],
+          "ResultPath": "$.erroPagamento",
+          "Next": "NotificarRecusaPagamento"
+        }
+      ],
+      "ResultPath": "$.pagamento",
+      "Next": "ReservarEstoque"
+    },
+    "ReservarEstoque": {
+      "Type": "Task",
+      "Comment": "Reserva quantidade em estoque",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ReservarEstoque",
+      "ResultPath": "$.reserva",
+      "Next": "ProcessarEmParalelo"
+    },
+    "ProcessarEmParalelo": {
+      "Type": "Parallel",
+      "Comment": "Executar tarefas em paralelo: atualizar BD, gerar nota fiscal, preparar envio",
+      "Branches": [
+        {
+          "StartAt": "AtualizarBancoDados",
+          "States": {
+            "AtualizarBancoDados": {
+              "Type": "Task",
+              "Comment": "Atualiza status do pedido no banco de dados",
+              "Resource": "arn:aws:dynamodb:us-east-1:123456789012:table/Pedidos",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "GerarNotaFiscal",
+          "States": {
+            "GerarNotaFiscal": {
+              "Type": "Task",
+              "Comment": "Gera nota fiscal eletrônica",
+              "Resource": "arn:aws:lambda:us-east-1:123456789012:function:GerarNota",
+              "ResultPath": "$.nf",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "PrepararEnvio",
+          "States": {
+            "PrepararEnvio": {
+              "Type": "Task",
+              "Comment": "Prepara dados para envio",
+              "Resource": "arn:aws:lambda:us-east-1:123456789012:function:PrepararEnvio",
+              "ResultPath": "$.envio",
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultPath": "$.paralelo",
+      "Next": "SelecionarTransportadora"
+    },
+    "SelecionarTransportadora": {
+      "Type": "Choice",
+      "Comment": "Seleciona transportadora baseado no CEP",
+      "Choices": [
+        {
+          "Variable": "$.pedido.cep",
+          "StringMatches": "0[1-9]***",
+          "Next": "EnviarParaSP"
+        },
+        {
+          "Variable": "$.pedido.cep",
+          "StringMatches": "2[0-9]***",
+          "Next": "EnviarParaRJ"
+        }
+      ],
+      "Default": "EnviarParaOutrosEstados"
+    },
+    "EnviarParaSP": {
+      "Type": "Task",
+      "Comment": "Envia para transportadora SP",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/TransportadoraSP",
+      "ResultPath": "$.transportadora",
+      "Next": "CriarRastreamento"
+    },
+    "EnviarParaRJ": {
+      "Type": "Task",
+      "Comment": "Envia para transportadora RJ",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/TransportadoraRJ",
+      "ResultPath": "$.transportadora",
+      "Next": "CriarRastreamento"
+    },
+    "EnviarParaOutrosEstados": {
+      "Type": "Task",
+      "Comment": "Envia para transportadora nacional",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/TransportadoraNacional",
+      "ResultPath": "$.transportadora",
+      "Next": "CriarRastreamento"
+    },
+    "CriarRastreamento": {
+      "Type": "Task",
+      "Comment": "Cria código de rastreamento",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:CriarRastreamento",
+      "ResultPath": "$.rastreamento",
+      "Next": "NotificarClienteSucesso"
+    },
+    "NotificarClienteSucesso": {
+      "Type": "Task",
+      "Comment": "Envia email/SMS para cliente com detalhes do pedido",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/NotificacoesClientes",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:topic/NotificacoesClientes",
+        "Subject": "Pedido Confirmado - Rastreamento Disponível",
+        "Message.$": "$.rastreamento"
+      },
+      "ResultPath": "$.notificacao",
+      "Next": "RegistrarEmaudit"
+    },
+    "RegistrarEmaudit": {
+      "Type": "Task",
+      "Comment": "Registra execução completa em log de auditoria",
+      "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/stepfunctions/AuditPedidos",
+      "ResultPath": "$.audit",
+      "Next": "Sucesso"
+    },
+    "OfertarAlternativas": {
+      "Type": "Task",
+      "Comment": "Oferece produtos similares quando estoque indisponível",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:OfertarAlternativas",
+      "ResultPath": "$.alternativas",
+      "Next": "NotificarSemEstoque"
+    },
+    "NotificarSemEstoque": {
+      "Type": "Pass",
+      "Comment": "Notifica cliente sobre indisponibilidade",
+      "Next": "FalhaEstoque"
+    },
+    "NotificarRecusaPagamento": {
+      "Type": "Task",
+      "Comment": "Notifica cliente sobre recusa de pagamento",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/PagamentosRecusados",
+      "Next": "FalhaPagamento"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    },
+    "FalhaEstoque": {
+      "Type": "Fail",
+      "Error": "EstoqueIndisponivel",
+      "Cause": "O produto selecionado não está disponível em estoque"
+    },
+    "FalhaPagamento": {
+      "Type": "Fail",
+      "Error": "PagamentoNaoProcessado",
+      "Cause": "O pagamento foi recusado. Tente novamente com outro cartão."
+    },
+    "RejeicaoPedido": {
+      "Type": "Fail",
+      "Error": "PedidoInvalido",
+      "Cause": "Os dados do pedido não passaram na validação. Verifique e tente novamente."
+    }
+  }
+}

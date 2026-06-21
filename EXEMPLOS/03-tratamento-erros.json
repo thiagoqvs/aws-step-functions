@@ -1,0 +1,103 @@
+{
+  "Comment": "Exemplo 3: Tratamento Robusto de Erros - Retry, Catch e Fallback",
+  "StartAt": "ExecutarTarefaPrincipal",
+  "TimeoutSeconds": 300,
+  "States": {
+    "ExecutarTarefaPrincipal": {
+      "Type": "Task",
+      "Comment": "Executa tarefa principal com retry e tratamento de erro",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:TarefaPrincipal",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["ErroRecuperavel"],
+          "ResultPath": "$.erroRecuperavel",
+          "Next": "ExecutarTarefaAlternativa"
+        },
+        {
+          "ErrorEquals": ["ErroNaoRecuperavel"],
+          "ResultPath": "$.erroNaoRecuperavel",
+          "Next": "AlertarEquipe"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.erroDesconhecido",
+          "Next": "AlertarEquipeErroDesconhecido"
+        }
+      ],
+      "Next": "TarefaPrincipalSucesso"
+    },
+    "TarefaPrincipalSucesso": {
+      "Type": "Pass",
+      "Comment": "Tarefa principal executou com sucesso",
+      "Result": "Processamento principal concluído",
+      "ResultPath": "$.statusPrincipal",
+      "Next": "Sucesso"
+    },
+    "ExecutarTarefaAlternativa": {
+      "Type": "Task",
+      "Comment": "Executa rota alternativa se erro for recuperável",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:TarefaAlternativa",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 1,
+          "BackoffRate": 1.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.erroAlternativa",
+          "Next": "AlertarEquipe"
+        }
+      ],
+      "Next": "TarefaAlternativaSucesso"
+    },
+    "TarefaAlternativaSucesso": {
+      "Type": "Pass",
+      "Comment": "Tarefa alternativa foi bem-sucedida",
+      "Result": "Processamento alternativo concluído",
+      "ResultPath": "$.statusAlternativo",
+      "Next": "Sucesso"
+    },
+    "AlertarEquipe": {
+      "Type": "Task",
+      "Comment": "Envia alerta para a equipe via SNS",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/AlertasProcessamento",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:topic/AlertasProcessamento",
+        "Subject": "Erro no Processamento - Step Functions",
+        "Message.$": "$.erroNaoRecuperavel"
+      },
+      "Next": "Falha"
+    },
+    "AlertarEquipeErroDesconhecido": {
+      "Type": "Task",
+      "Comment": "Alerta sobre erro desconhecido",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/AlertasErrosDesconhecidos",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:topic/AlertasErrosDesconhecidos",
+        "Subject": "Erro Desconhecido - Investigação Necessária",
+        "Message.$": "$.erroDesconhecido"
+      },
+      "Next": "Falha"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    },
+    "Falha": {
+      "Type": "Fail",
+      "Error": "ProcessamentoNaoRecuperavel",
+      "Cause": "O processamento falhou. Verifique os alertas SNS e CloudWatch Logs."
+    }
+  }
+}

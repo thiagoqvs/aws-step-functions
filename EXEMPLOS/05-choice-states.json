@@ -1,0 +1,148 @@
+{
+  "Comment": "Exemplo 5: Lógica Condicional com Choice States - Decisões Baseadas em Dados",
+  "StartAt": "AnalisarPedido",
+  "TimeoutSeconds": 300,
+  "States": {
+    "AnalisarPedido": {
+      "Type": "Task",
+      "Comment": "Análise inicial do pedido",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:AnalisarPedido",
+      "ResultPath": "$.analise",
+      "Next": "ValidarValorPedido"
+    },
+    "ValidarValorPedido": {
+      "Type": "Choice",
+      "Comment": "Primeira decisão: validar valor do pedido",
+      "Choices": [
+        {
+          "Variable": "$.analise.valor",
+          "NumericLessThan": 50,
+          "Next": "PedidoPequeno"
+        },
+        {
+          "Variable": "$.analise.valor",
+          "NumericGreaterThanEquals": 50,
+          "NumericLessThan": 500,
+          "Next": "PedidoMedio"
+        },
+        {
+          "Variable": "$.analise.valor",
+          "NumericGreaterThanEquals": 500,
+          "Next": "PedidoGrande"
+        }
+      ],
+      "Default": "ErroValidacao"
+    },
+    "PedidoPequeno": {
+      "Type": "Pass",
+      "Comment": "Processa pedido pequeno - processamento rápido",
+      "Next": "VerificarClientePremium"
+    },
+    "PedidoMedio": {
+      "Type": "Task",
+      "Comment": "Pedido médio - requer verificação adicional",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:VerificacaoMeio",
+      "ResultPath": "$.verificacaoMeio",
+      "Next": "VerificarClientePremium"
+    },
+    "PedidoGrande": {
+      "Type": "Task",
+      "Comment": "Pedido grande - requer aprovação manual/executivo",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:SolicitarAprovacao",
+      "ResultPath": "$.aprovacao",
+      "Next": "VerificarClientePremium"
+    },
+    "VerificarClientePremium": {
+      "Type": "Choice",
+      "Comment": "Segunda decisão: cliente é premium?",
+      "Choices": [
+        {
+          "Variable": "$.cliente.tipo",
+          "StringEquals": "premium",
+          "Next": "ProcessarComDesconto"
+        }
+      ],
+      "Default": "ProcessarSemDesconto"
+    },
+    "ProcessarComDesconto": {
+      "Type": "Pass",
+      "Comment": "Aplica desconto para cliente premium",
+      "Result": {
+        "desconto": 0.15,
+        "tipoProcessamento": "premium"
+      },
+      "ResultPath": "$.desconto",
+      "Next": "VerificaFormaEntrega"
+    },
+    "ProcessarSemDesconto": {
+      "Type": "Pass",
+      "Comment": "Processa sem desconto",
+      "Result": {
+        "desconto": 0,
+        "tipoProcessamento": "padrao"
+      },
+      "ResultPath": "$.desconto",
+      "Next": "VerificaFormaEntrega"
+    },
+    "VerificaFormaEntrega": {
+      "Type": "Choice",
+      "Comment": "Terceira decisão: como entregar?",
+      "Choices": [
+        {
+          "Variable": "$.pedido.entrega",
+          "StringEquals": "sedex",
+          "Next": "EntregaSedex"
+        },
+        {
+          "Variable": "$.pedido.entrega",
+          "StringEquals": "retirada",
+          "Next": "EntregaRetirada"
+        }
+      ],
+      "Default": "EntregaPadrao"
+    },
+    "EntregaSedex": {
+      "Type": "Task",
+      "Comment": "Processa entrega SEDEX (24h)",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ProcessarSedex",
+      "ResultPath": "$.entrega",
+      "Next": "GerarNotificacao"
+    },
+    "EntregaPadrao": {
+      "Type": "Task",
+      "Comment": "Processa entrega padrão",
+      "Resource": "arn:aws:lambda:us-east-1:123456789012:function:ProcessarPadrao",
+      "ResultPath": "$.entrega",
+      "Next": "GerarNotificacao"
+    },
+    "EntregaRetirada": {
+      "Type": "Pass",
+      "Comment": "Cliente vai retirar na loja",
+      "Result": {
+        "tipo": "retirada",
+        "local": "loja-principal"
+      },
+      "ResultPath": "$.entrega",
+      "Next": "GerarNotificacao"
+    },
+    "GerarNotificacao": {
+      "Type": "Task",
+      "Comment": "Gera notificação para cliente",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:topic/NotificacoesPedidos",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:topic/NotificacoesPedidos",
+        "Subject": "Seu pedido foi processado",
+        "Message.$": "$.entrega"
+      },
+      "Next": "Sucesso"
+    },
+    "ErroValidacao": {
+      "Type": "Fail",
+      "Error": "ErroNaValidacao",
+      "Cause": "Não foi possível validar o pedido"
+    },
+    "Sucesso": {
+      "Type": "Succeed"
+    }
+  }
+}
